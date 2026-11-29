@@ -34,8 +34,15 @@ button{font:inherit;color:inherit;border:none;background:none;cursor:pointer;}
 .saldo .row{display:flex;gap:8px;}
 .saldo .row div{flex:1;background:rgba(255,255,255,.15);border-radius:12px;padding:8px 10px;min-width:0;}
 .saldo .row b{display:block;font-size:13.5px;margin-top:1px;white-space:nowrap;}
-.tabs{display:flex;background:var(--chip);border-radius:12px;padding:3px;margin-bottom:12px;}
-.tabs button{flex:1;padding:9px;border-radius:10px;font-weight:600;color:var(--dim);}
+.tabs{display:flex;background:var(--chip);border-radius:12px;padding:3px;margin-bottom:12px;overflow-x:auto;}
+.tabs button{flex:1 0 auto;padding:9px 11px;white-space:nowrap;border-radius:10px;font-weight:600;color:var(--dim);}
+.pn{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;}
+.pn h3{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;}
+.pn p{line-height:1.45;}
+.pn .row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;}
+.stack{display:flex;height:12px;border-radius:8px;overflow:hidden;background:var(--chip);margin:8px 0;}
+.stack i{display:block;height:100%;}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--dim);}
 .tabs button.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12);}
 .dia{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;margin:14px 4px 6px;}
 .item{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-bottom:6px;width:100%;text-align:left;}
@@ -90,7 +97,7 @@ button{font:inherit;color:inherit;border:none;background:none;cursor:pointer;}
 </div>
 
 <button class="metaStrip" id="metaStrip"></button>
-<div class="tabs"><button id="t1" class="on">Lançamentos</button><button id="t2">Por nome</button><button id="t3">Dívidas</button><button id="t4">Meta</button></div>
+<div class="tabs"><button id="t5" class="on">Painel</button><button id="t1">Lançamentos</button><button id="t2">Por nome</button><button id="t3">Dívidas</button><button id="t4">Meta</button></div>
 <div id="lista"></div>
 
 <button class="fab" id="novo" aria-label="Novo lançamento">+</button>
@@ -120,7 +127,7 @@ const TIPOS={r:{nome:"Receita",plural:"Receitas",ic:"💵",cor:"var(--green)",cl
              p:{nome:"Parcelado",plural:"Parcelados",ic:"💳",cor:"#D97706",cls:"neg",sinal:"− "}};
 const KEY="moises_simples_v1";
 const hoje=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
-let tx=[], mes=hoje().slice(0,7)<"2027-01"?"2027-01":hoje().slice(0,7), aba=1, tipo="d", editId=null;
+let tx=[], mes=hoje().slice(0,7)<"2027-01"?"2027-01":hoje().slice(0,7), aba=5, tipo="d", editId=null;
 try{ tx=JSON.parse(localStorage.getItem(KEY)||"[]").map(t=>({...t,name:t.name||t.desc||t.cat||TIPOS[t.type].nome})); }catch(e){ tx=[]; }
 try{
   if(!tx.length && !localStorage.getItem("moises_seed_v1")){
@@ -150,8 +157,9 @@ function render(){
   card.classList.toggle("pos-bg",s>0); card.classList.toggle("neg-bg",s<0);
   $("status").textContent=!L.length?"Sem lançamentos":s>0?"✅ Positivo: sobrou "+brl(s):s<0?"⚠️ Negativo: faltam "+brl(-s):"Zerado";
   const box=$("lista");
-  const mi=metaInfo();
+  const mi=metaInfo(); $("metaStrip").style.display="block";
   $("metaStrip").innerHTML='🎯 <b>Meta '+brl(META)+'</b> · guardado '+brl(mi.gu)+' · <b>falta '+brl(mi.falta)+'</b><div class="bar" style="margin-top:8px"><i style="width:'+mi.pct+'%;background:var(--green)"></i></div>';
+  if(aba===5){ $("metaStrip").style.display="none"; box.innerHTML=painelHTML(); return; }
   if(aba===4){ box.innerHTML=metaHTML(); return; }
   if(aba===3){ box.innerHTML=dividasHTML(); return; }
   if(!L.length){ box.innerHTML='<div class="vazio">Nenhum lançamento neste mês.<br>Toque no + para adicionar.</div>'; return; }
@@ -203,6 +211,28 @@ function metaHTML(){
   h+='<div class="cat"><div class="l"><span>Ritmo até este mês</span><span class="'+(ok?"pos":"neg")+'">'+(ok?"✅ No ritmo":"⚠️ Atrasado "+brl(m.ideal-m.gu))+'</span></div><div class="dsub"><span>Deveria ter guardado</span><span>'+brl(m.ideal)+'</span></div></div>';
   Object.entries(m.por).forEach(([n,v])=>{ h+='<div class="cat"><div class="l"><span>'+n+'</span><span>'+brl(v)+'</span></div></div>'; });
   return h+'<div class="dsub" style="margin:10px 4px">Conta como guardado: investimentos chamados Casa, Compras do bebê, Mobília e Enxoval/Chá revelação, de jan a jun/2027.</div>';
+}
+function painelHTML(){
+  const L=tx.filter(t=>t.date.startsWith(mes));
+  const [y,m]=mes.split("-");
+  const mn=new Date(y,m-1,1).toLocaleDateString("pt-BR",{month:"long"});
+  if(!L.length) return '<div class="vazio">Nenhum lançamento em '+mn+'.<br>Toque no + para começar.</div>';
+  const r=soma(L,"r"), d=soma(L,"d"), i=soma(L,"i"), s=r-d-i, ok=s>=0;
+  const pct=v=>r>0?Math.round(v/r*100):0;
+  let h='<div class="pn"><h3>Resumo de '+mn+'</h3><p>Entrou <b class="pos">'+brl(r)+'</b>, saiu <b class="neg">'+brl(d)+'</b> em despesas e <b class="inv">'+brl(i)+'</b> foi para investimentos.</p><p class="'+(ok?"pos":"neg")+'" style="margin-top:8px;font-weight:700;font-size:17px">'+(ok?"✅ Sobrou "+brl(s):"⚠️ Faltam "+brl(-s)+" para fechar no positivo")+'</p></div>';
+  if(r>0){
+    const dw=Math.min(100,pct(d)), iw=Math.min(100-dw,pct(i));
+    h+='<div class="pn"><h3>Para onde foi sua renda</h3><div class="stack"><i style="width:'+dw+'%;background:var(--red)"></i><i style="width:'+iw+'%;background:var(--blue)"></i><i style="width:'+Math.max(0,100-dw-iw)+'%;background:var(--green)"></i></div><div class="lg"><span>🔴 Despesas '+pct(d)+'%</span><span>🔵 Investido '+pct(i)+'%</span><span>'+(ok?"🟢 Sobra "+pct(s)+"%":"⚠️ Passou "+(-pct(s))+"% da renda")+'</span></div></div>';
+  }
+  const g={}; L.filter(t=>t.type==="d").forEach(t=>g[t.name]=(g[t.name]||0)+t.amount);
+  const top=Object.entries(g).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  if(top.length) h+='<div class="pn"><h3>Maiores gastos</h3>'+top.map(([n,v],k)=>'<div class="row"><span>'+(k+1)+'. '+esc(n)+'</span><b>'+brl(v)+' <small style="color:var(--dim);font-weight:500">('+Math.round(v/d*100)+'%)</small></b></div>').join("")+'</div>';
+  const pm=L.filter(t=>t.parc).reduce((a,t)=>a+t.amount,0), fut=tx.filter(t=>t.parc&&t.date.slice(0,7)>mes).reduce((a,t)=>a+t.amount,0);
+  if(pm||fut) h+='<div class="pn"><h3>Dívidas parceladas</h3><div class="row"><span>Parcelas neste mês</span><b>'+brl(pm)+'</b></div><div class="row"><span>Ainda falta pagar depois</span><b>'+brl(fut)+'</b></div>'+(r>0&&pm?'<p style="color:var(--dim);font-size:13px">As parcelas pesam '+pct(pm)+'% da sua renda.</p>':'')+'</div>';
+  const mi=metaInfo();
+  h+='<div class="pn"><h3>Meta '+brl(META)+'</h3><div class="bar"><i style="width:'+mi.pct+'%;background:var(--green)"></i></div><div class="row"><span>Guardado ('+mi.pct+'%)</span><b class="pos">'+brl(mi.gu)+'</b></div><div class="row"><span>Falta</span><b>'+brl(mi.falta)+'</b></div>'+(mi.rest&&mi.falta?'<p style="color:var(--dim);font-size:13px">Para chegar lá, guarde '+brl(mi.falta/mi.rest)+' por mês nos próximos '+mi.rest+' mês(es).</p>':'')+'</div>';
+  const dica=s<0?"Para fechar "+mn+" no positivo, corte "+brl(-s)+" em despesas ou investimentos.":(mi.falta>0&&s>0?"Você pode usar a sobra de "+brl(s)+" para adiantar a meta.":"Tudo certo por aqui. Continue assim!");
+  return h+'<div class="pn"><h3>💡 Dica</h3><p>'+dica+'</p></div>';
 }
 function totalP(){
   const a=parseFloat($("valor").value.replace(/\./g,"").replace(",",".")), n=parseInt($("parc").value);
@@ -279,7 +309,7 @@ $("lista").onclick=e=>{
   if(x){ ask("Excluir todas as parcelas desta dívida?",()=>delGrupo(x.dataset.g)); return; }
   const b=e.target.closest(".item"); if(b) abrir(+b.dataset.id);
 };
-[1,2,3,4].forEach(n=>{ $("t"+n).onclick=()=>{ aba=n; [1,2,3,4].forEach(k=>$("t"+k).classList.toggle("on",k===n)); render(); }; });
+[1,2,3,4,5].forEach(n=>{ $("t"+n).onclick=()=>{ aba=n; [1,2,3,4,5].forEach(k=>$("t"+k).classList.toggle("on",k===n)); render(); }; });
 $("metaStrip").onclick=()=>$("t4").click();
 $("valor").oninput=totalP; $("parc").oninput=totalP;
 const moveMes=n=>{ const [y,m]=mes.split("-").map(Number); const dt=new Date(y,m-1+n,1); const nm=dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0"); if(nm<"2027-01") return; mes=nm; render(); };
