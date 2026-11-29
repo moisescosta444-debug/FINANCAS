@@ -122,6 +122,18 @@ const KEY="moises_simples_v1";
 const hoje=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
 let tx=[], mes=hoje().slice(0,7)<"2027-01"?"2027-01":hoje().slice(0,7), aba=1, tipo="d", editId=null;
 try{ tx=JSON.parse(localStorage.getItem(KEY)||"[]").map(t=>({...t,name:t.name||t.desc||t.cat||TIPOS[t.type].nome})); }catch(e){ tx=[]; }
+try{
+  if(!tx.length && !localStorage.getItem("moises_seed_v1")){
+    const base=[["EP CLT","d",580],["Academia","d",120],["Tiago","d",125],["Alimentação","d",90],["Consórcio","p",310],["Mobília","i",1000],["HAPVIDA","d",240],["CASF SAÚDE","d",345],["FGTS","d",260],["Seguro de Vida","d",100],["BARBEARIA","d",130],["TIM","d",109],["Transporte","d",248],["Uniodonto","d",34],["Aluguel","d",850],["Salário","r",4100]];
+    base.forEach(([name,type,amount],i)=>{
+      const id=100000-i*100;
+      if(type==="p"){
+        for(let k=0;k<13;k++){ const dt=new Date(2027,k,1); tx.push({id:id+k,type:"d",amount,name,date:dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-01",parc:{g:id,n:k+1,of:13}}); }
+      } else tx.push({id,type,amount,name,date:"2027-01-01"});
+    });
+    localStorage.setItem("moises_seed_v1","1"); localStorage.setItem(KEY,JSON.stringify(tx));
+  }
+}catch(e){}
 const $=id=>document.getElementById(id);
 const brl=n=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const save=()=>{ try{ localStorage.setItem(KEY,JSON.stringify(tx)); }catch(e){} };
@@ -139,7 +151,7 @@ function render(){
   $("status").textContent=!L.length?"Sem lançamentos":s>0?"✅ Positivo: sobrou "+brl(s):s<0?"⚠️ Negativo: faltam "+brl(-s):"Zerado";
   const box=$("lista");
   const mi=metaInfo();
-  $("metaStrip").innerHTML='🎯 <b>Meta 16 mil</b> · guardado '+brl(mi.gu)+' · <b>falta '+brl(mi.falta)+'</b><div class="bar" style="margin-top:8px"><i style="width:'+mi.pct+'%;background:var(--green)"></i></div>';
+  $("metaStrip").innerHTML='🎯 <b>Meta '+brl(META)+'</b> · guardado '+brl(mi.gu)+' · <b>falta '+brl(mi.falta)+'</b><div class="bar" style="margin-top:8px"><i style="width:'+mi.pct+'%;background:var(--green)"></i></div>';
   if(aba===4){ box.innerHTML=metaHTML(); return; }
   if(aba===3){ box.innerHTML=dividasHTML(); return; }
   if(!L.length){ box.innerHTML='<div class="vazio">Nenhum lançamento neste mês.<br>Toque no + para adicionar.</div>'; return; }
@@ -170,7 +182,8 @@ function ask(msg,fn){
   $("cfOk").onclick=()=>{ $("cf").classList.remove("on"); fn(); };
 }
 const delGrupo=g=>{ tx=tx.filter(t=>!t.parc||String(t.parc.g)!==String(g)); save(); render(); };
-const META=16000, META_NOMES={"casa":"Casa","bebe":"Compras do bebê","compras do bebe":"Compras do bebê","mobilia":"Mobília","enxoval":"Enxoval/Chá revelação","cha revelacao":"Enxoval/Chá revelação","cha de revelacao":"Enxoval/Chá revelação","enxoval/cha revelacao":"Enxoval/Chá revelação","enxoval / cha revelacao":"Enxoval/Chá revelação"};
+let META=16000; try{ const mv=parseFloat(localStorage.getItem("moises_meta")); if(mv>0) META=mv; }catch(e){}
+const META_NOMES={"casa":"Casa","bebe":"Compras do bebê","compras do bebe":"Compras do bebê","mobilia":"Mobília","enxoval":"Enxoval/Chá revelação","cha revelacao":"Enxoval/Chá revelação","cha de revelacao":"Enxoval/Chá revelação","enxoval/cha revelacao":"Enxoval/Chá revelação","enxoval / cha revelacao":"Enxoval/Chá revelação"};
 const nz=s=>s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 function metaInfo(){
   const L=tx.filter(t=>t.type==="i"&&!t.parc&&META_NOMES[nz(t.name)]&&t.date>="2027-01-01"&&t.date<="2027-06-31");
@@ -184,6 +197,7 @@ function metaInfo(){
 function metaHTML(){
   const m=metaInfo(), ok=m.gu>=m.ideal;
   let h='<div class="grp"><span>🎯 Meta: Casa, Mobília, Bebê e Enxoval</span><span>'+brl(META)+'</span></div>';
+  h+='<div class="cat"><div class="l"><span>Valor da meta (toque para editar)</span></div><div style="display:flex;gap:8px"><input class="inp" id="metaIn" inputmode="decimal" value="'+String(META).replace(".",",")+'" style="margin:0"><button class="salvar" id="metaSv" style="width:auto;padding:0 18px">Salvar</button></div></div>';
   h+='<div class="cat"><div class="l"><span>Guardado</span><span class="pos">'+brl(m.gu)+'</span></div><div class="bar"><i style="width:'+m.pct+'%;background:var(--green)"></i></div><div class="dsub"><span>'+m.pct+'% da meta</span><span><b>Falta '+brl(m.falta)+'</b></span></div></div>';
   h+='<div class="cat"><div class="l"><span>Guardar por mês</span><span>'+brl(META/6)+'</span></div><div class="dsub"><span>'+(m.falta===0?"Meta batida! 🎉":(m.rest?"Faltam "+m.rest+" mês(es) até jun/2027":"Prazo encerrado"))+'</span><span>'+(m.rest&&m.falta?brl(m.falta/m.rest)+"/mês":"")+'</span></div></div>';
   h+='<div class="cat"><div class="l"><span>Ritmo até este mês</span><span class="'+(ok?"pos":"neg")+'">'+(ok?"✅ No ritmo":"⚠️ Atrasado "+brl(m.ideal-m.gu))+'</span></div><div class="dsub"><span>Deveria ter guardado</span><span>'+brl(m.ideal)+'</span></div></div>';
@@ -260,6 +274,7 @@ $("chips").onclick=e=>{ const b=e.target.closest("button"); if(b){ $("nome").val
 $("valor").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); $("nome").focus(); } };
 $("nome").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); salvar(); } };
 $("lista").onclick=e=>{
+  if(e.target.id==="metaSv"){ const v=parseFloat($("metaIn").value.replace(/\./g,"").replace(",",".")); if(v>0){ META=v; try{ localStorage.setItem("moises_meta",String(v)); }catch(err){} render(); } return; }
   const x=e.target.closest(".dgx");
   if(x){ ask("Excluir todas as parcelas desta dívida?",()=>delGrupo(x.dataset.g)); return; }
   const b=e.target.closest(".item"); if(b) abrir(+b.dataset.id);
