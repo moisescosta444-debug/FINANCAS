@@ -43,6 +43,16 @@ button{font:inherit;color:inherit;border:none;background:none;cursor:pointer;}
 .stack{display:flex;height:12px;border-radius:8px;overflow:hidden;background:var(--chip);margin:8px 0;}
 .stack i{display:block;height:100%;}
 .lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--dim);}
+.r2{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
+.r2 .item{width:auto;flex:1;min-width:0;margin-bottom:0;}
+.r2 .ic{display:none;}
+.r2.ok .item{opacity:.5;}
+.r2.ok .item .m b{text-decoration:line-through;}
+.ck{width:34px;height:34px;border-radius:50%;border:2px solid var(--dim);flex-shrink:0;font-size:17px;font-weight:700;color:#fff;line-height:1;}
+.ck.on{background:var(--green);border-color:var(--green);}
+.st{width:34px;height:34px;font-size:20px;flex-shrink:0;opacity:.45;}
+.st.on{opacity:1;}
+#flags button.on{background:var(--blue);color:#fff;}
 .tabs button.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12);}
 .dia{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;margin:14px 4px 6px;}
 .item{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-bottom:6px;width:100%;text-align:left;}
@@ -110,6 +120,7 @@ button{font:inherit;color:inherit;border:none;background:none;cursor:pointer;}
     <input class="inp" id="parc" type="text" inputmode="numeric" placeholder="Nº de parcelas (ex.: 12)" autocomplete="off" style="display:none">
     <div id="totalp"></div>
     <div class="chips" id="chips"></div>
+    <div class="chips" id="flags"><button type="button" id="tgPago">○ Pago</button><button type="button" id="tgPrio">☆ Prioridade</button></div>
     <input class="inp" id="data" type="date" min="2027-01-01">
     <button class="salvar" id="salvar">Salvar</button>
     <button class="del" id="excluir" style="display:none">Excluir lançamento</button>
@@ -164,13 +175,7 @@ function render(){
   if(aba===3){ box.innerHTML=dividasHTML(); return; }
   if(!L.length){ box.innerHTML='<div class="vazio">Nenhum lançamento neste mês.<br>Toque no + para adicionar.</div>'; return; }
   if(aba===1){
-    let h="",last="";
-    L.forEach(t=>{
-      if(t.date!==last){ last=t.date; h+='<div class="dia">'+new Date(t.date+"T12:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})+"</div>"; }
-      const T=TIPOS[t.type];
-      h+='<button class="item" data-id="'+t.id+'"><span class="ic">'+T.ic+'</span><span class="m"><b>'+esc(t.name)+"</b><small>"+T.nome+(t.parc?" · parcela "+t.parc.n+"/"+t.parc.of:"")+'</small></span><span class="v '+T.cls+'">'+T.sinal+brl(t.amount)+"</span></button>";
-    });
-    box.innerHTML=h;
+    box.innerHTML=listaHTML(L);
   }else{
     let h="";
     ["r","d","i"].forEach(k=>{
@@ -220,6 +225,8 @@ function painelHTML(){
   const r=soma(L,"r"), d=soma(L,"d"), i=soma(L,"i"), s=r-d-i, ok=s>=0;
   const pct=v=>r>0?Math.round(v/r*100):0;
   let h='<div class="pn"><h3>Resumo de '+mn+'</h3><p>Entrou <b class="pos">'+brl(r)+'</b>, saiu <b class="neg">'+brl(d)+'</b> em despesas e <b class="inv">'+brl(i)+'</b> foi para investimentos.</p><p class="'+(ok?"pos":"neg")+'" style="margin-top:8px;font-weight:700;font-size:17px">'+(ok?"✅ Sobrou "+brl(s):"⚠️ Faltam "+brl(-s)+" para fechar no positivo")+'</p></div>';
+  const sd=L.filter(t=>t.type!=="r"), tt=sd.reduce((a,t)=>a+t.amount,0), pg=sd.filter(t=>t.pago).reduce((a,t)=>a+t.amount,0), pr=sd.filter(t=>!t.pago&&t.prio), prv=pr.reduce((a,t)=>a+t.amount,0);
+  h+='<div class="pn"><h3>Contas do mês</h3><div class="bar"><i style="width:'+(tt?Math.round(pg/tt*100):0)+'%;background:var(--green)"></i></div><div class="row"><span>✅ Já pago</span><b class="pos">'+brl(pg)+'</b></div><div class="row"><span>⏳ Falta pagar</span><b class="neg">'+brl(tt-pg)+'</b></div>'+(pr.length?'<p style="margin-top:4px;font-size:13.5px">🔥 '+pr.length+' prioridade(s) pendente(s): <b>'+brl(prv)+'</b></p>':'')+'</div>';
   if(r>0){
     const dw=Math.min(100,pct(d)), iw=Math.min(100-dw,pct(i));
     h+='<div class="pn"><h3>Para onde foi sua renda</h3><div class="stack"><i style="width:'+dw+'%;background:var(--red)"></i><i style="width:'+iw+'%;background:var(--blue)"></i><i style="width:'+Math.max(0,100-dw-iw)+'%;background:var(--green)"></i></div><div class="lg"><span>🔴 Despesas '+pct(d)+'%</span><span>🔵 Investido '+pct(i)+'%</span><span>'+(ok?"🟢 Sobra "+pct(s)+"%":"⚠️ Passou "+(-pct(s))+"% da renda")+'</span></div></div>';
@@ -234,6 +241,24 @@ function painelHTML(){
   const dica=s<0?"Para fechar "+mn+" no positivo, corte "+brl(-s)+" em despesas ou investimentos.":(mi.falta>0&&s>0?"Você pode usar a sobra de "+brl(s)+" para adiantar a meta.":"Tudo certo por aqui. Continue assim!");
   return h+'<div class="pn"><h3>💡 Dica</h3><p>'+dica+'</p></div>';
 }
+let fPago=false, fPrio=false;
+function setFlags(){
+  $("tgPago").textContent=(fPago?"✓":"○")+" Pago"; $("tgPago").classList.toggle("on",fPago);
+  $("tgPrio").textContent=(fPrio?"⭐":"☆")+" Prioridade"; $("tgPrio").classList.toggle("on",fPrio);
+}
+function itemHTML(t){
+  const T=TIPOS[t.type];
+  return '<div class="r2'+(t.pago?" ok":"")+'"><button class="ck'+(t.pago?" on":"")+'" data-id="'+t.id+'" aria-label="Marcar como pago">'+(t.pago?"✓":"")+'</button><button class="item" data-id="'+t.id+'"><span class="m"><b>'+esc(t.name)+'</b><small>'+T.nome+(t.parc?" · parcela "+t.parc.n+"/"+t.parc.of:"")+'</small></span><span class="v '+T.cls+'">'+T.sinal+brl(t.amount)+'</span></button><button class="st'+(t.prio?" on":"")+'" data-id="'+t.id+'" aria-label="Prioridade">'+(t.prio?"⭐":"☆")+'</button></div>';
+}
+function listaHTML(L){
+  const sec=(titulo,arr)=>{
+    if(!arr.length) return "";
+    const tot=arr.filter(t=>t.type!=="r").reduce((s,t)=>s+t.amount,0);
+    return '<div class="grp"><span>'+titulo+' <small style="color:var(--dim);font-weight:500">('+arr.length+')</small></span><span>'+(tot?brl(tot):"")+'</span></div>'+arr.map(itemHTML).join("");
+  };
+  const pend=L.filter(t=>!t.pago);
+  return sec("🔥 Prioridades",pend.filter(t=>t.prio))+sec("Pendentes",pend.filter(t=>!t.prio))+sec("✅ Pagos",L.filter(t=>t.pago));
+}
 function totalP(){
   const a=parseFloat($("valor").value.replace(/\./g,"").replace(",",".")), n=parseInt($("parc").value);
   $("totalp").textContent=tipo==="p"&&a&&n?"Total da dívida: "+brl(a*n):"";
@@ -245,7 +270,7 @@ function dividasHTML(){
   let falta=0, h="";
   arr.forEach(L=>{
     L.sort((a,b)=>a.date.localeCompare(b.date));
-    const pagas=L.filter(t=>t.date<=hoje()).length, rv=L.filter(t=>t.date>hoje()).reduce((s,t)=>s+t.amount,0), of=L[0].parc.of;
+    const pagas=L.filter(t=>t.pago).length, rv=L.filter(t=>!t.pago).reduce((s,t)=>s+t.amount,0), of=L[0].parc.of;
     falta+=rv;
     h+='<div class="cat"><div class="l"><span>💳 '+esc(L[0].name)+'</span><span>'+brl(L[0].amount)+'/mês</span></div><div class="bar"><i style="width:'+Math.round(pagas/of*100)+'%;background:#D97706"></i></div><div class="dsub"><span>'+pagas+' de '+of+' pagas</span><span>Faltam '+brl(rv)+'</span></div><button class="dgx" data-g="'+L[0].parc.g+'">Excluir dívida</button></div>';
   });
@@ -260,11 +285,12 @@ function sugestoes(){
 function setTipo(t){
   tipo=t;
   document.querySelectorAll("#seg button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
-  $("parc").style.display=t==="p"?"block":"none"; $("valor").placeholder=t==="p"?"Valor da parcela":"0,00"; totalP(); sugestoes();
+  $("parc").style.display=t==="p"?"block":"none"; $("valor").placeholder=t==="p"?"Valor da parcela":"0,00"; totalP(); sugestoes(); $("tgPago").style.display=t==="p"?"none":"";
 }
 function abrir(id){
   editId=id||null; const t=id?tx.find(x=>x.id===id):null;
   setTipo(t?t.type:"d");
+  fPago=t?!!t.pago:false; fPrio=t?!!t.prio:false; setFlags();
   $("valor").value=t?String(t.amount).replace(".",","):"";
   $("nome").value=t?t.name:""; $("parc").value="";
   $("data").value=t?t.date:(hoje().slice(0,7)===mes?hoje():mes+"-01");
@@ -287,11 +313,11 @@ function salvar(){
     for(let k=0;k<n;k++){
       const dt=new Date(y,m-1+k,1), ult=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();
       const ds=dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(Math.min(d,ult)).padStart(2,"0");
-      tx.push({id:g+k,type:"d",amount,name,date:ds,parc:{g,n:k+1,of:n}});
+      tx.push({id:g+k,type:"d",amount,name,date:ds,prio:fPrio,parc:{g,n:k+1,of:n}});
     }
     save(); mes=date.slice(0,7); fechar(); render(); return;
   }
-  const data={type:tipo,amount,name,date};
+  const data={type:tipo,amount,name,date,pago:fPago,prio:fPrio};
   if(editId){ Object.assign(tx.find(x=>x.id===editId),data); } else { tx.push({id:Date.now(),...data}); }
   save(); mes=data.date.slice(0,7); fechar(); render();
 }
@@ -305,6 +331,10 @@ $("valor").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); $("nome").foc
 $("nome").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); salvar(); } };
 $("lista").onclick=e=>{
   if(e.target.id==="metaSv"){ const v=parseFloat($("metaIn").value.replace(/\./g,"").replace(",",".")); if(v>0){ META=v; try{ localStorage.setItem("moises_meta",String(v)); }catch(err){} render(); } return; }
+  const ck=e.target.closest(".ck");
+  if(ck){ const t=tx.find(z=>z.id===+ck.dataset.id); if(t){ t.pago=!t.pago; save(); render(); } return; }
+  const st=e.target.closest(".st");
+  if(st){ const t=tx.find(z=>z.id===+st.dataset.id); if(t){ t.prio=!t.prio; save(); render(); } return; }
   const x=e.target.closest(".dgx");
   if(x){ ask("Excluir todas as parcelas desta dívida?",()=>delGrupo(x.dataset.g)); return; }
   const b=e.target.closest(".item"); if(b) abrir(+b.dataset.id);
@@ -312,6 +342,8 @@ $("lista").onclick=e=>{
 [1,2,3,4,5].forEach(n=>{ $("t"+n).onclick=()=>{ aba=n; [1,2,3,4,5].forEach(k=>$("t"+k).classList.toggle("on",k===n)); render(); }; });
 $("metaStrip").onclick=()=>$("t4").click();
 $("valor").oninput=totalP; $("parc").oninput=totalP;
+$("tgPago").onclick=()=>{ fPago=!fPago; setFlags(); };
+$("tgPrio").onclick=()=>{ fPrio=!fPrio; setFlags(); };
 const moveMes=n=>{ const [y,m]=mes.split("-").map(Number); const dt=new Date(y,m-1+n,1); const nm=dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0"); if(nm<"2027-01") return; mes=nm; render(); };
 $("ant").onclick=()=>moveMes(-1); $("prox").onclick=()=>moveMes(1);
 $("salvar").onclick=salvar;
